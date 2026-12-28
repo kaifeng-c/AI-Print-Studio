@@ -1,0 +1,293 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AI Print Studio · 印花工作室</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f4f5f8;color:#19243a;font:14px/1.6 "Microsoft YaHei",sans-serif}
+header,nav,.row{display:flex;align-items:center;gap:12px}header{padding:15px 3%;background:white;border-bottom:1px solid #dde1e9}
+b{font-size:19px;letter-spacing:-.5px}i{background:#364dce;color:white;padding:5px 10px;border-radius:10px;font:bold 20px Georgia}
+main{max-width:1500px;margin:auto;padding:24px;display:grid;grid-template-columns:350px 1fr;gap:20px}
+section,dialog{border:1px solid #e0e4eb;border-radius:16px;padding:22px;background:white;min-width:0}dialog{width:440px;color:inherit}dialog::backdrop{background:#10193266}
+h2,h3{margin:0;font-size:17px}small,p{color:#63718a;font-size:13px}label{display:block;margin:15px 0 5px;font-weight:600}
+input,textarea,select,button{font:inherit;color:inherit;border:1px solid #d9deea;border-radius:8px;padding:9px;background:white;max-width:100%}
+input:not([type=checkbox]),textarea,select{width:100%}textarea{resize:vertical}input{accent-color:#364dce}
+button{padding:8px 13px;cursor:pointer;font-weight:600}button:hover{border-color:#364dce}button:disabled{opacity:.5;cursor:default}
+.primary{background:#364dce;color:white;border-color:#364dce}.right{margin-left:auto}.row>*{min-width:0;flex:1}
+#status{color:#137362;background:#e7f7f2;border-radius:30px;padding:4px 12px}#notice,#feedback{color:#ae451b;overflow-wrap:anywhere}
+#canvas{margin-top:20px;min-height:420px;border-radius:12px;background:radial-gradient(#dce1ed 1px,transparent 1px) 0 0/16px 16px,#f7f9fc;display:grid;place-content:center;text-align:center;padding:18px}
+[hidden]{display:none!important}@media(max-width:800px){main{grid-template-columns:1fr;padding:12px}header{flex-wrap:wrap}}
+.card{padding:6px}.card img{width:100%;display:block;aspect-ratio:1;object-fit:contain;background:white}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(245px,100%),1fr));gap:12px;margin:10px 0}.card.active{border:2px solid #364dce}#canvas.filled{display:block;text-align:left}.job{margin-bottom:20px;overflow-wrap:anywhere}#go{width:100%;margin-top:16px}#canvas.filled{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(290px,100%),1fr));align-content:start;gap:18px;max-height:64vh;overflow:auto}
+.job{min-width:0;margin:0}.job h3{font-size:13px;font-weight:500;color:#52617a;display:flex;align-items:center;gap:8px}
+.job h3 button{padding:3px 9px;white-space:nowrap}.job:has(.card:nth-child(2)){grid-column:1/-1}
+.grid{grid-template-columns:repeat(auto-fill,minmax(min(235px,100%),1fr))}
+.card{max-width:350px;position:relative;min-width:0;overflow-wrap:anywhere;font-size:13px;color:#52617a}
+.card.active:after{content:'✓';position:absolute;top:13px;right:13px;background:#364dce;color:white;border-radius:50%;width:24px;line-height:24px}
+.card img,#full{background:repeating-conic-gradient(#ebeef4 0 25%,white 0 50%) 0/18px 18px}
+#exports{margin-top:18px;padding-top:16px;border-top:1px solid #e0e4eb}
+#exports nav{flex-wrap:wrap;gap:8px}#selection{color:#52617a;margin:10px 0 0;overflow-wrap:anywhere}
+#alert{color:#ac4d14}.toolbar{display:grid;grid-template-columns:1.3fr .8fr auto auto;gap:12px;align-items:end;margin-bottom:12px}
+.toolbar label{margin-top:7px}.toolbar>label{padding-bottom:5px}#viewer{width:min(90vw,960px)}#full{max-width:100%;display:block;margin:12px auto 0;max-height:74vh;object-fit:contain}
+@media(max-width:1050px){.toolbar{grid-template-columns:1fr 1fr}.toolbar label{margin:0}.grid{grid-template-columns:repeat(auto-fit,minmax(min(190px,100%),1fr))}}
+/* Keep the selection and download controls outside the scrolling results. */
+#canvas,#canvas.filled{min-height:0;height:clamp(205px,40vh,415px);max-height:none;overflow:auto;overscroll-behavior:contain;scrollbar-gutter:stable;margin-top:10px;padding:12px}
+#canvas.filled{align-items:start}
+#canvas .grid{grid-template-columns:repeat(auto-fill,minmax(min(185px,100%),1fr));margin:6px 0}
+#canvas .card{max-width:230px}
+#canvas .card img{max-height:clamp(125px,27vh,228px)}
+#exports{margin-top:10px;padding-top:10px}
+#selection{white-space:nowrap;text-overflow:ellipsis;overflow:hidden;margin-top:5px}
+@media(min-width:801px){
+ main{align-items:start;padding:14px 20px}
+ main>section:last-child{position:sticky;top:8px;padding:16px}
+ main>section:first-child{padding:16px}
+ #actions small{display:block}
+ #go{position:sticky;bottom:8px;box-shadow:0 0 0 7px white}
+}
+@media(min-width:801px) and (max-height:720px){
+ #canvas,#canvas.filled{height:32vh}
+ header{padding:7px 3%}
+ .toolbar{margin-bottom:4px;gap:6px}
+}
+@media(max-width:800px){#exports nav{gap:5px}#exports nav small{display:none}}
+</style>
+<header><i>P</i><b>AI Print Studio</b><span class="right" id="status">本地模式</span><button id="config" disabled>API 设置</button></header>
+<main><section><h2>创作参数</h2>
+<label for="mode">生成模式</label><select id="mode"><option value="text">文生图</option><option value="redux">参考生成 · Redux</option><option value="redraw">原图重绘</option><option value="edit">指令编辑 · Kontext</option></select>
+<div id="sources"></div>
+<label for="brief">设计描述</label><textarea id="brief" rows="4" placeholder="描述主体、动作、颜色和背景…"></textarea>
+<small>离线建议使用英文，中文可勾选云端扩写。</small>
+<label for="style">印花风格</label><select id="style"><option value="">FLUX 基础模型</option></select>
+<div id="weight" hidden><label for="strength">LoRA 强度 <output id="value"></output></label><input id="strength" type="range" min="0" max="2" step=".05" value=".7"></div>
+<div hidden id="redraw"><label for="denoise">重绘幅度</label><input id="denoise" type="number" min=".01" max="1" step=".01" value=".55"></div>
+<div class="row"><div><label for="count">候选数</label><input id="count" type="number" value="1" min="1" max="8"></div><div><label for="seed">起始种子</label><input id="seed" placeholder="随机" inputmode="numeric"></div></div>
+<div class="row"><div><label for="steps">采样步数</label><select id="steps"><option>8</option><option>12</option><option>16</option><option selected>20</option></select></div><div id="sizeRow"><label for="size">文生图边长</label><select id="size"><option value="512">512 px</option><option value="768">768 px</option><option value="1024" selected>1024 px</option></select></div></div><div id="actions"></div><div role="alert" id="notice"></div></section>
+<section><nav><h2>作品预览</h2><small class="right" id="summary"></small></nav><div id="canvas"><div><h3>等待创作</h3><p>候选图将在这里显示</p></div></div><div id="exports">
+<nav><button id="importBtn">导入本地图片</button><input id="localFile" type="file" hidden accept="image/png,image/jpeg,image/webp">
+<small>双击作品查看大图</small><button id="download" disabled>下载所选</button></nav>
+<div id="selection">选择一张候选图，或直接导入图片进行处理</div>
+<div class="toolbar"><div><label for="scale">导出尺寸</label><select id="scale"><option value="1">原始尺寸</option><option value="2">2× 超分</option><option value="3">3× 超分</option><option value="4">4× 超分</option><option value="0">自定义像素</option></select></div>
+<div><label for="dpi">DPI</label><input id="dpi" type="number" value="300" min="1" max="2400"></div>
+<label><input id="transparent" type="checkbox"> 纯色抠图</label><button class="primary" id="export" disabled>导出 PNG</button></div>
+<div id="custom" hidden><div class="row"><input id="width" aria-label="宽度" type="number" min="1" placeholder="宽度 px"><input id="height" aria-label="高度" type="number" min="1" placeholder="高度 px"></div><small>只填一边可保持比例。超过 4× 的部分使用插值。</small></div>
+<div id="alert" role="status"></div></div>
+<dialog id="picker" style="width:740px"><nav><button id="up">上一级</button><strong id="folder"></strong><button class="right" id="back">关闭</button></nav><div class="grid" id="entries" style="max-height:56vh;overflow:auto;grid-template-columns:repeat(auto-fill,minmax(135px,1fr))"></div><button id="apply" class="primary">使用选中图片</button></dialog><dialog id="viewer"><nav><h2>原图预览</h2><button class="right" id="dismiss">关闭</button></nav><img id="full" alt="所选印花"></dialog></section></main>
+<dialog id="settings"><nav><h2>API 设置</h2><button class="right" id="close">关闭</button></nav>
+<label for="provider">服务商</label><select id="provider"><option value="deepseek">DeepSeek 官方</option><option value="openrouter">OpenRouter</option></select>
+<label for="model">模型 ID</label><input id="model"><label for="key">API 密钥</label><input type="password" autocomplete="off" id="key">
+<p>密钥由 Windows 加密保存在当前用户目录。验证时会连接所选服务商，不发送图片。</p><button id="save" class="primary">验证并启用</button><p id="feedback" role="status"></p></dialog>
+<script nonce="TOKEN_HERE">
+const $=id=>document.getElementById(id)
+let cfg
+async function api(path,data){
+ const opt={headers:{'X-Studio':'TOKEN_HERE'}}
+ if(data){opt.method='POST';opt.body=data instanceof FormData?data:JSON.stringify(data)}
+ const res=await fetch('/'+path,opt)
+ if(res.status===413)throw Error('单批上传过大，请分批提交')
+ if(!res.ok)throw Error((await res.json().catch(()=>({}))).error||'服务已断开，请重新启动')
+ return res.json()
+}
+function update(){sync();
+ const mode=$('mode').value
+ $('style').disabled=mode==='edit'
+ $('weight').hidden=!$('style').value||mode==='edit'
+ $('redraw').hidden=mode!=='redraw'
+ $('value').textContent=$('strength').value
+ $('summary').textContent=(mode==='edit'?'Kontext':$('style').value||'FLUX')+' · '+$('count').value+' 张 / 组'
+}
+function provider(){
+ const id=$('provider').value
+ $('model').readOnly=id==='deepseek'
+ $('model').value=cfg.models[id]||(id==='deepseek'?'deepseek-flash':cfg.default)
+ $('key').value=''
+ $('key').placeholder=cfg.models[id]?'已配置，留空沿用原密钥':'请输入密钥'
+ $('feedback').textContent=''
+}
+$('config').onclick=()=>{$('provider').value=cfg.provider;provider();$('settings').showModal()}
+$('settings').onclose=()=>{$('key').value=''}
+$('close').onclick=()=>$('settings').close()
+$('provider').onchange=provider
+$('save').onclick=async()=>{
+ $('save').disabled=true
+ $('feedback').textContent='正在验证…'
+ try{cfg=await api('save',{provider:$('provider').value,key:$('key').value,model:$('model').value});$('feedback').textContent='已验证并启用 '+cfg.models[cfg.provider];update()}
+ catch(e){$('feedback').textContent=e.message}
+ finally{$('save').disabled=false;$('key').value=''}
+}
+document.querySelector('main').oninput=update
+api('info').then(x=>{cfg=x;$('config').disabled=false;for(const s of cfg.styles)$('style').add(new Option(s,s));update()}).catch(e=>$('notice').textContent=e.message)
+setInterval(()=>api('ping').catch(()=>$('notice').textContent='本地服务已关闭，请重新启动工作室'),20000)
+$('sources').innerHTML='<label>参考图片 · 支持多选</label><button id="pick">选择参考图</button> <button id="local">其他位置</button><input hidden id="images" type="file" multiple accept="image/jpeg,image/png,image/webp"><div id="refs"></div>'
+$('actions').innerHTML='<label><input id="expand" type="checkbox"> 云端扩写</label><small>把简短描述整理成英文绘图提示词。</small><label id="describeLabel"><input id="describe" type="checkbox"> 云端反推参考图</label><label><input id="select" type="checkbox"> 云端推荐候选</label><small>比较同组缩略图，推荐一张并说明理由。</small><button id="go" class="primary">开始生成</button>'
+const cloud=()=>['expand','describe','select'].some(k=>$(k).checked)
+function sync(){
+ const mode=$('mode').value
+ $('sizeRow').hidden=mode!=='text'
+ $('sources').hidden=mode==='text'
+ $('describeLabel').hidden=!['redux','redraw'].includes(mode)
+ if($('describeLabel').hidden)$('describe').checked=false
+ $('status').textContent=cloud()?cfg?.provider+' · 云端辅助':'本地模式'
+}
+for(const k of ['expand','describe'])$(k).onchange=()=>{if($(k).checked)$(k==='expand'?'describe':'expand').checked=false;sync()}
+let folder='',picked=new Map()
+$('local').onclick=()=>$('images').click()
+$('back').onclick=()=>$('picker').close()
+$('up').onclick=()=>browse(folder.split('/').slice(0,-1).join('/'))
+function countPicked(){
+ $('apply').disabled=!picked.size
+ $('apply').textContent='使用选中图片 ('+picked.size+')'
+}
+async function browse(path){
+ try{
+ const list=await api('outputs?folder='+encodeURIComponent(path))
+ folder=path;$('folder').textContent='outputs/'+path;$('up').disabled=!path
+ $('entries').replaceChildren()
+ for(const item of list){
+ const b=document.createElement('button');b.style.overflowWrap='anywhere'
+ if(item.folder){b.textContent='📁 '+item.name;b.onclick=()=>browse(item.folder)}
+ else{
+ const im=new Image();im.style.width='100%'
+ preview(item.id).then(url=>im.src=url).catch(()=>im.alt='预览失败')
+ b.append(im,item.name)
+ const mark=()=>b.classList.toggle('primary',picked.has(item.id))
+ b.onclick=()=>{if(picked.has(item.id))picked.delete(item.id);else picked.set(item.id,item.name);mark();countPicked()}
+ mark()}
+ $('entries').append(b)}
+ if(!$('picker').open)$('picker').showModal()
+ }catch(e){$('notice').textContent=e.message}
+}
+$('pick').onclick=()=>{picked.clear();countPicked();browse('')}
+$('apply').onclick=async()=>{
+ try{
+ const data=new DataTransfer()
+ for(const [id,name] of picked){
+ const res=await fetch('/media/'+id,{headers:{'X-Studio':'TOKEN_HERE'}})
+ if(!res.ok)throw Error('图片读取失败')
+ const file=await res.blob()
+ data.items.add(new File([file],name,{type:file.type}))}
+ $('images').files=data.files;$('images').onchange()
+ }catch(e){$('notice').textContent=e.message}
+ finally{$('picker').close()}
+}
+$('images').onchange=()=>{
+ $('refs').replaceChildren()
+ for(const f of $('images').files){
+ const img=new Image();img.onload=img.onerror=()=>URL.revokeObjectURL(img.src);img.src=URL.createObjectURL(f);img.width=66;$('refs').append(img)}
+}
+let chosen='',previous=''
+const previews=new Map()
+function preview(id){
+ if(!previews.has(id))previews.set(id,blob(id+'?preview=1').catch(e=>{previews.delete(id);throw e}))
+ return previews.get(id)
+}
+function choose(id){
+ chosen=id
+ for(const b of document.querySelectorAll('.card'))b.classList.toggle('active',b.dataset.id===id)
+ const b=document.querySelector('.card.active')
+ for(const name of ['download','export'])$(name).disabled=!b
+ if(b)$('selection').textContent='已选 · '+b.closest('.job').querySelector('h3').textContent+' / '+b.textContent
+}
+function action(id,work){
+ $(id).onclick=async()=>{
+ $('alert').textContent=''
+ $(id).disabled=true
+ try{await work()}catch(e){$('alert').textContent=e.message}
+ finally{$(id).disabled=false}
+ }
+}
+$('scale').onchange=()=>{$('custom').hidden=$('scale').value!=='0'}
+async function showFull(){
+ try{
+ $('full').src=await blob(chosen)
+ $('viewer').showModal()
+ }catch(e){$('alert').textContent=e.message}
+}
+$('dismiss').onclick=()=>$('viewer').close()
+$('viewer').onclose=()=>{URL.revokeObjectURL($('full').src);$('full').removeAttribute('src')}
+action('download',async()=>{
+ const a=document.createElement('a')
+ a.download='print-'+chosen.slice(0,10)+'.png'
+ a.href=await blob(chosen)
+ a.click()
+ setTimeout(()=>URL.revokeObjectURL(a.href),30000)
+})
+$('importBtn').onclick=()=>$('localFile').click()
+$('localFile').onchange=async()=>{
+ const file=$('localFile').files[0]
+ if(!file)return
+ const form=new FormData();form.append('image',file)
+ $('alert').textContent='正在导入…'
+ try{
+ const job=await api('import',form)
+ await refresh();choose(job.items[0].id)
+ $('alert').textContent=''
+ }catch(e){$('alert').textContent=e.message}
+ finally{$('localFile').value=''}
+}
+action('export',async()=>{
+ const d={id:chosen,scale:Number($('scale').value),dpi:$('dpi').value,transparent:$('transparent').checked}
+ if(!d.scale){
+ d.scale=1;d.width=$('width').value;d.height=$('height').value
+ if(!Number(d.width)&&!Number(d.height))throw Error('请至少填写宽度或高度')}
+ await api('export',d)
+ $('alert').textContent='已加入队列，导出文件保存在 outputs/exports'
+ await refresh()
+ $('canvas').scrollTop=0
+})
+async function blob(id){
+ const res=await fetch('/media/'+id,{headers:{'X-Studio':'TOKEN_HERE'}})
+ if(!res.ok)throw Error('无法读取图片')
+ return URL.createObjectURL(await res.blob())
+}
+async function refresh(){
+ const list=await api('jobs')
+ if(!list.length||JSON.stringify(list)===previous)return
+ previous=JSON.stringify(list)
+ const panel=$('canvas');panel.className='filled';panel.replaceChildren()
+ for(const job of list){
+ const box=document.createElement('div');box.className='job'
+ const title=document.createElement('h3');title.textContent=job.state+' · '+(job.folder||job.id.slice(0,6));box.append(title)
+ if(job.state==='排队中'){
+ const btn=document.createElement('button');btn.textContent='取消';btn.className='right'
+ btn.onclick=async()=>{try{await api('cancel/'+job.id,{});await refresh()}catch(e){$('alert').textContent=e.message}}
+ title.append(btn)}
+ const grid=document.createElement('div');grid.className='grid'
+ for(const item of job.items){
+ const b=document.createElement('button'),img=new Image()
+ img.alt=item.label
+ preview(item.id).then(url=>{img.src=url}).catch(e=>img.alt=e.message)
+ b.className='card';b.dataset.id=item.id;b.onclick=()=>choose(item.id)
+ b.ondblclick=()=>{choose(item.id);showFull()}
+ b.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();b.ondblclick()}}
+ b.append(img,item.label);grid.append(b)}
+ box.append(grid)
+ for(const reason of job.reviews){
+ const p=document.createElement('p');p.textContent=reason;box.append(p)}
+ panel.append(box)}
+ choose(chosen)
+}
+$('go').onclick=async()=>{
+ $('notice').textContent=''
+ $('go').disabled=true
+ try{
+ const d={prompt:$('brief').value,style:$('style').disabled?'':$('style').value}
+ for(const k of ['mode','strength','denoise','count','seed','steps','size'])d[k]=$(k).value.trim()
+ for(const k of ['expand','describe','select'])d[k]=$(k).checked
+ const form=new FormData()
+ const files=d.mode==='text'?[]:[...$('images').files]
+ if(d.mode!=='text'&&!files.length)throw Error('请选择参考图片')
+ if(!d.prompt.trim()&&!d.describe)throw Error('请填写设计描述')
+ if(cloud()){
+ d.cloud=[cfg.provider,cfg.models[cfg.provider]]
+ if(!d.cloud[1])throw Error('请先配置 API')
+ const n=files.length||1
+ d.consent=confirm(d.cloud.join(' / ')+' 将收到描述、'+(d.describe?n:0)+' 张参考缩略图和最多 '+(d.select?n*d.count:0)+' 张候选缩略图。预计 '+n*(Number(d.describe||d.expand)+Number(d.select))+' 次调用，限流时每次最多重试两次，可能收费。继续吗？')
+ if(!d.consent)return}
+ form.append('options',JSON.stringify(d))
+ for(const file of files)form.append('image',file)
+ await api('generate',form);await refresh();$('canvas').scrollTop=0
+ }catch(e){$('notice').textContent=e.message}
+ finally{$('go').disabled=false}
+}
+sync()
+setInterval(()=>refresh().catch(()=>$('notice').textContent='连接中断，请检查启动窗口'),1000)
+refresh().catch(()=>{})
+</script></html>
+
